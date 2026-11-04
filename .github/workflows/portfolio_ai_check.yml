@@ -1,0 +1,44 @@
+name: Portfolio AI Integration Check
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "app.py"
+      - "decision_engine.py"
+      - "stock_screener.py"
+      - "portfolio_manager.py"
+      - "risk_engine.py"
+      - "supabase_client.py"
+      - ".github/workflows/portfolio_ai_check.yml"
+
+jobs:
+  portfolio-ai-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Check Python syntax
+        run: python -m compileall -q .
+      - name: Run live portfolio integration check
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          python - <<'PY'
+          from decision_engine import build_portfolio_decisions
+          report = build_portfolio_decisions()
+          print("Holdings:", report["holdings_count"])
+          print("Invested:", report["portfolio_summary"]["invested"])
+          print("Market value:", report["portfolio_summary"]["market_value"])
+          print("Unrealised P&L:", report["portfolio_summary"]["unrealised_pnl"])
+          print("Decisions:", len(report["decisions"]))
+          print("Technical signals:", len(report["stock_signals"]))
+          assert report["holdings_count"] > 0, "No portfolio holdings returned"
+          assert len(report["decisions"]) == report["holdings_count"], "Missing holding decisions"
+          PY
