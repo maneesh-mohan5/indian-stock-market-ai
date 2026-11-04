@@ -3,20 +3,17 @@ name: Indian Market AI Scheduler
 on:
   workflow_dispatch:
   schedule:
+    # 08:30 IST: pre-market context and news.
     - cron: "0 3 * * 1-5"
-    - cron: "30 3 * * 1-5"
-    - cron: "30 4 * * 1-5"
-    - cron: "30 5 * * 1-5"
-    - cron: "30 6 * * 1-5"
-    - cron: "30 7 * * 1-5"
-    - cron: "30 8 * * 1-5"
-    - cron: "30 9 * * 1-5"
-    - cron: "45 10 * * 1-5"
+    # 22:15 IST: collect the latest published NSE/BSE end-of-day bhavcopy.
+    - cron: "45 16 * * 1-5"
+    # 23:30 IST: retry in case the provider's daily files were published late.
+    - cron: "30 18 * * 1-5"
 
 jobs:
   market-update:
     runs-on: ubuntu-24.04
-
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -29,8 +26,16 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Run market intelligence
+      - name: Run pre-market intelligence
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 3 * * 1-5'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: python run_market.py
+
+      - name: Collect free NSE/BSE end-of-day data
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule != '0 3 * * 1-5'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: python run_free_market_data.py
