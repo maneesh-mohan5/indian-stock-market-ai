@@ -3,7 +3,7 @@
 No broker connection or order execution. Each holding uses the freshest stored
 price available, and the source timestamp is retained in the output log.
 """
-from datetime import datetime
+import json\nfrom datetime import datetime
 from zoneinfo import ZoneInfo
 
 from supabase_client import get_supabase_client
@@ -120,7 +120,7 @@ def build_snapshot():
         "total_return": round(total_return, 2),
         "total_return_percent": round((total_return / invested_value) * 100, 2)
             if invested_value else None,
-        "source": "Supabase holdings + latest stored NSE/BSE prices; see automation log for per-holding timestamps",
+        "source": "Supabase holdings + per-holding price sources: " + json.dumps(price_sources),
     }
     ok, message = save_records("portfolio_snapshots", [snapshot])
     if not ok:
