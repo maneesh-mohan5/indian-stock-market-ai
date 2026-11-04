@@ -1,0 +1,39 @@
+name: Stock Backtest
+
+on:
+  workflow_dispatch:
+    inputs:
+      symbol:
+        description: "Exchange symbol (e.g. 20MICRONS)"
+        required: true
+        default: "20MICRONS"
+        type: string
+      exchange:
+        description: "Exchange"
+        required: true
+        default: "NSE"
+        type: choice
+        options:
+          - NSE
+          - BSE
+
+jobs:
+  backtest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run backtest from Supabase history
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          BACKTEST_SYMBOL: ${{ inputs.symbol }}
+          BACKTEST_EXCHANGE: ${{ inputs.exchange }}
+        run: python run_backtest.py
