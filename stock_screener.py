@@ -27,27 +27,26 @@ def _load_universe(client, limit=None):
     return rows[:limit] if limit else rows
 
 
-def _load_observations(client, symbol, exchange, limit=260):
-    rows, start = [], 0
-    while len(rows) < limit:
-        batch = (client.table("market_observations")
-                 .select("observed_at,open_price,high_price,low_price,close_price,volume,source")
-                 .eq("symbol", symbol).eq("exchange", exchange)
-                 .eq("timeframe", "1d").order("observed_at", desc=True)
-                 .range(start, min(start + PAGE_SIZE - 1, limit - 1))
-                 .execute().data or [])
-        rows.extend(batch)
+def _load_all_histories(client, exchanges):
+    """Fetch daily bars in pages instead of one request per stock."""
+    grouped, offset = {}, 0
+    columns = "symbol,exchange,observed_at,open_price,high_price,low_price,close_price,volume,source"
+    while True:
+        q = client.table("market_observations").select(columns).eq("timeframe", "1d").in_("exchange", list(exchanges))
+        batch = q.order("symbol").order("exchange").order("observed_at").range(offset, offset + PAGE_SIZE - 1).execute().data or []
+        for row in batch:
+            key = (row.get("symbol"), row.get("exchange"))
+            grouped.setdefault(key, []).append(row)
         if len(batch) < PAGE_SIZE:
             break
-        start += PAGE_SIZE
-    frame = pd.DataFrame(rows)
-    if frame.empty:
-        return frame
-    frame = frame.drop_duplicates("observed_at").sort_values("observed_at")
-    for col in ["open_price", "high_price", "low_price", "close_price", "volume"]:
-        frame[col] = pd.to_numeric(frame[col], errors="coerce")
-    return frame.dropna(subset=["close_price"])
-
+        offset += PAGE_SIZE
+    histories = {}
+    for key, rows in grouped.items():
+        frame = pd.DataFrame(rows).drop_duplicates("observed_at").sort_values("observed_at").tail(260)
+        for col in ["open_price", "high_price", "low_price", "close_price", "volume"]:
+            frame[col] = pd.to_numeric(frame[col], errors="coerce")
+        histories[key] = frame.dropna(subset=["close_price"])
+    return histories
 
 def analyse_history(symbol, exchange, history, instrument=None):
     if history is None or len(history) < MIN_BARS:
@@ -62,7 +61,10 @@ def analyse_history(symbol, exchange, history, instrument=None):
     gain = delta.clip(lower=0).rolling(14).mean()
     loss = -delta.clip(upper=0).rolling(14).mean()
     rs = gain / loss.replace(0, float("nan"))
-    rsi = float((100 - 100 / (1 + rs)).iloc[-1])
+    rsi_value = (100 - 100 / (1 + rs)).iloc[-1]
+    if pd.isna(rsi_value):
+        rsi_value = 100.0 if float(gain.iloc[-1] or 0) > 0 else 50.0
+    rsi = float(rsi_value)
     ema12, ema26 = close.ewm(span=12, adjust=False).mean(), close.ewm(span=26, adjust=False).mean()
     macd = ema12 - ema26
     signal = macd.ewm(span=9, adjust=False).mean()
@@ -108,10 +110,11 @@ def run_universe_screener(limit=None, exchanges=("NSE", "BSE")):
     if client is None:
         raise RuntimeError("Supabase credentials are not configured.")
     universe = [x for x in _load_universe(client, limit) if x.get("exchange") in exchanges]
+    histories = _load_all_histories(client, exchanges)
     results, skipped = [], []
     for item in universe:
         try:
-            history = _load_observations(client, item["symbol"], item["exchange"])
+            history = histories.get((item["symbol"], item["exchange"]), pd.DataFrame())
             record = analyse_history(item["symbol"], item["exchange"], history, item)
             if record:
                 results.append(record)
@@ -123,6 +126,9 @@ def run_universe_screener(limit=None, exchanges=("NSE", "BSE")):
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "universe_count": len(universe), "eligible_count": len(results),
+        "history_symbols": len(histories),
+        "history_coverage_percent": round(100 * len(histories) / len(universe), 2) if universe else 0,
+        "scanned_count": len(universe),
         "skipped_count": len(skipped), "results": results, "skipped": skipped,
         "data_note": "Only instruments with sufficient stored daily EOD history are scored. Coverage is not the full listed universe until history is backfilled."
     }
