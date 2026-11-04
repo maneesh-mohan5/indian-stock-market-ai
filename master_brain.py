@@ -31,6 +31,7 @@ def run_master_brain():
         "generated_at": datetime.now(IST).isoformat(),
         "system": "Indian Stock Market AI",
         "market_data": valid_indices,
+        "market_observations": market_snapshot.get("observations", []),
         "unavailable_indices": unavailable_indices,
         "news": news,
         "data_quality": quality_report,
