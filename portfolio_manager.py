@@ -29,7 +29,7 @@ def calculate_portfolio_summary(holdings):
 
 
 def fetch_portfolio_holdings():
-    """Read the user's holdings from Supabase; never connects to a broker."""
+    """Read manually maintained holdings from Supabase; no broker connection."""
     client = get_supabase_client()
     if client is None:
         return []
@@ -39,17 +39,29 @@ def fetch_portfolio_holdings():
         .order("symbol")
         .execute()
     )
-    rows = result.data or []
     holdings = []
-    for row in rows:
+    for row in result.data or []:
         price = row.get("current_price_snapshot")
         if price is None:
             continue
-        metrics = calculate_holding_metrics(
-            row["quantity"], row["average_buy_price"], price
-        )
         holdings.append({
             **row,
-            **metrics,
+            **calculate_holding_metrics(row["quantity"], row["average_buy_price"], price),
         })
     return holdings
+
+
+def fetch_latest_portfolio_snapshot():
+    """Return the latest user-submitted portfolio summary, if available."""
+    client = get_supabase_client()
+    if client is None:
+        return None
+    result = (
+        client.table("portfolio_snapshots")
+        .select("captured_at,holdings_count,invested_value,current_value,day_change,day_change_percent,total_return,total_return_percent,source")
+        .order("captured_at", desc=True)
+        .limit(1)
+        .execute()
+    )
+    rows = result.data or []
+    return rows[0] if rows else None
