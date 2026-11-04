@@ -13,18 +13,23 @@ IST = ZoneInfo("Asia/Kolkata")
 
 
 def _latest_prices(client, symbol, exchange):
-    response = (
-        client.table("market_observations")
-        .select("close_price, observed_at, source, data_status")
-        .eq("symbol", symbol)
-        .eq("exchange", exchange)
-        .eq("timeframe", "1d")
-        .in_("data_status", ["available", "eod"])
-        .order("observed_at", desc=True)
-        .limit(2)
-        .execute()
-    )
-    return response.data or []
+    # Prefer exchange-bhavcopy EOD rows over Yahoo-derived daily bars.
+    for status in ("eod", "available"):
+        response = (
+            client.table("market_observations")
+            .select("close_price, observed_at, source, data_status")
+            .eq("symbol", symbol)
+            .eq("exchange", exchange)
+            .eq("timeframe", "1d")
+            .eq("data_status", status)
+            .order("observed_at", desc=True)
+            .limit(2)
+            .execute()
+        )
+        rows = response.data or []
+        if rows:
+            return rows
+    return []
 
 
 def build_snapshot():
