@@ -10,7 +10,11 @@ from master_brain import run_master_brain
 from research_engine import screen_stocks
 from market_data import get_market_data
 from backtest_engine import run_sma_backtest
-from portfolio_manager import (\n    fetch_portfolio_holdings,\n    calculate_portfolio_summary,\n    fetch_latest_portfolio_snapshot,\n)
+from portfolio_manager import (
+    fetch_portfolio_holdings,
+    calculate_portfolio_summary,
+    fetch_latest_portfolio_snapshot,
+)
 from decision_engine import build_portfolio_decisions
 from stock_screener import run_universe_screener
 
