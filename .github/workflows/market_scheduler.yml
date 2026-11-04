@@ -3,6 +3,10 @@ name: Indian Market AI Scheduler
 on:
   workflow_dispatch:
   schedule:
+    # 07:45 IST: collect the latest TejHQ NSE/BSE EOD snapshot (normally T+1 ready).
+    - cron: "15 2 * * 1-5"
+    # 08:05 IST: retry if the provider has not published the latest session yet.
+    - cron: "35 2 * * 1-5"
     # 08:30 IST: pre-market indices and news.
     - cron: "0 3 * * 1-5"
     # 09:45 IST: exchange/company news refresh.
@@ -11,12 +15,8 @@ on:
     - cron: "30 7 * * 1-5"
     # 15:45 IST: closing news refresh.
     - cron: "15 10 * * 1-5"
-    # 18:30 IST: TejHQ EOD snapshot collection.
-    - cron: "0 13 * * 1-5"
     # 19:30 IST: evening news refresh.
     - cron: "0 14 * * 1-5"
-    # 21:30 IST: EOD publication retry.
-    - cron: "0 16 * * 1-5"
 
 jobs:
   market-update:
@@ -34,6 +34,13 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      - name: Collect free NSE/BSE end-of-day data
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '15 2 * * 1-5' || github.event.schedule == '35 2 * * 1-5'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: python run_free_market_data.py
+
       - name: Run pre-market intelligence
         if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 3 * * 1-5'
         env:
@@ -47,10 +54,3 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: python run_news.py
-
-      - name: Collect free NSE/BSE end-of-day data
-        if: github.event.schedule == '0 13 * * 1-5' || github.event.schedule == '0 16 * * 1-5' || github.event_name == 'workflow_dispatch'
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
-        run: python run_free_market_data.py
