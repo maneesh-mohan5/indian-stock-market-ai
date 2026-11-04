@@ -11,6 +11,8 @@ from research_engine import screen_stocks
 from market_data import get_market_data
 from backtest_engine import run_sma_backtest
 from portfolio_manager import (\n    fetch_portfolio_holdings,\n    calculate_portfolio_summary,\n    fetch_latest_portfolio_snapshot,\n)
+from decision_engine import build_portfolio_decisions
+from stock_screener import run_universe_screener
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -53,6 +55,8 @@ pages = [
     "Stock Discovery",
     "Forecasting",
     "My Portfolio",
+    "Portfolio AI",
+    "Full Market Screener",
     "Backtesting",
     "Master Brain",
     "Automation Logs"
@@ -307,6 +311,46 @@ elif selected == "Master Brain":
 
         st.subheader("Recommendations")
         st.write(report["recommendations"])
+
+
+elif selected == "Portfolio AI":
+
+    st.header("AI Portfolio Decision Report")
+    st.caption("Uses stored portfolio holdings and available daily EOD history. No broker connection or automatic orders.")
+    if st.button("Generate Portfolio Decisions", type="primary"):
+        with st.spinner("Analysing your holdings, price history and concentration risk..."):
+            try:
+                report = build_portfolio_decisions()
+                summary = report["portfolio_summary"]
+                cols = st.columns(3)
+                cols[0].metric("Invested", format_price(summary["invested"]))
+                cols[1].metric("EOD/reference value", format_price(summary["market_value"]))
+                cols[2].metric("Unrealised P&L", format_price(summary["unrealised_pnl"]))
+                st.subheader("Portfolio risk")
+                st.json(report["risk"])
+                st.subheader("Holding-level decisions")
+                st.dataframe(pd.DataFrame(report["decisions"]), use_container_width=True, hide_index=True)
+                if report["stock_signals"]:
+                    st.subheader("Technical evidence")
+                    st.dataframe(pd.DataFrame(report["stock_signals"]), use_container_width=True, hide_index=True)
+                st.warning(report["disclaimer"])
+            except Exception as error:
+                st.error(f"Portfolio analysis failed: {error}")
+
+
+elif selected == "Full Market Screener":
+
+    st.header("NSE + BSE Swing Trading Screener")
+    st.caption("Ranks instruments with at least 60 stored daily bars. Coverage depends on historical data availability.")
+    if st.button("Run EOD Swing Screen", type="primary"):
+        with st.spinner("Screening available NSE/BSE daily histories..."):
+            try:
+                report = run_universe_screener()
+                st.write(f'Universe: {report["universe_count"]:,} | Scored: {report["eligible_count"]:,} | Insufficient/error: {report["skipped_count"]:,}')
+                st.caption(report["data_note"])
+                st.dataframe(pd.DataFrame(report["results"]), use_container_width=True, hide_index=True)
+            except Exception as error:
+                st.error(f"Screener failed: {error}")
 
 
 elif selected == "Automation Logs":
