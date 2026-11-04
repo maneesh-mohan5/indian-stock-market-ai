@@ -235,13 +235,13 @@ elif selected == "My Portfolio":
             "Current value": h["current_value"],
             "P&L": h["profit_loss"],
             "P&L %": h["profit_loss_percent"],
-            "Price snapshot": h.get("snapshot_at"),
+            "Price source": h.get("price_source"),
+            "Price date": h.get("price_timestamp"),
         } for h in holdings])
         st.dataframe(display, use_container_width=True, hide_index=True)
         st.warning(
-            "Reference prices came from the initial portfolio screenshot. "
-            "They are not live prices; they will be replaced only when a verified "
-            "market-data update is available."
+            "Portfolio values use the latest available EOD market close where present. "
+            "These are not live intraday quotes. Screenshot prices are fallback references."
         )
     else:
         st.info("No portfolio holdings or reference prices are available yet.")
