@@ -20,7 +20,7 @@ def load_history(client, symbol, exchange, timeframe="1d"):
             .eq("symbol", symbol)
             .eq("exchange", exchange)
             .eq("timeframe", timeframe)
-            .eq("data_status", "available")
+            .in_("data_status", ["available", "eod"])
             .order("observed_at")
             .range(start, start + page_size - 1)
             .execute()
