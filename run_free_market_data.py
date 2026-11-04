@@ -1,11 +1,12 @@
-"""Free NSE/BSE end-of-day market-data collector using TejHQ's keyless personal-use API.
+"""Collect TejHQ's keyless NSE/BSE end-of-day snapshots into Supabase.
 
-The provider publishes exchange bhavcopy data after the close. This is NOT a live feed.
-No broker connection, API key, paid plan, or trading endpoints are used.
+TejHQ serves public exchange bhavcopy data. This collector is EOD only;
+it is not a real-time/intraday price feed and requires no account or API key.
 """
 import json
 import math
-from datetime import datetime
+import re
+from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
 import requests
@@ -15,15 +16,23 @@ from storage import save_market_observations, save_records
 BASE_URL = "https://api.tejhq.dev"
 IST = ZoneInfo("Asia/Kolkata")
 TIMEOUT = 45
+HEADERS = {
+    "Accept": "application/json",
+    "User-Agent": "indian-stock-market-ai/1.0",
+}
 
 
-def _get_json(url, params=None):
-    response = requests.get(url, params=params, timeout=TIMEOUT,
-                            headers={"Accept": "application/json", "User-Agent": "indian-stock-market-ai/1.0"})
+def _get_json(path, params=None):
+    response = requests.get(
+        f"{BASE_URL}{path}", params=params, timeout=TIMEOUT, headers=HEADERS
+    )
     response.raise_for_status()
-    body = response.json()
+    try:
+        body = response.json()
+    except ValueError as exc:
+        raise RuntimeError(f"TejHQ returned non-JSON content for {path}") from exc
     if not isinstance(body, dict):
-        raise RuntimeError(f"Unexpected JSON response from {url}")
+        raise RuntimeError(f"Unexpected JSON envelope from {path}: expected object")
     return body
 
 
@@ -36,44 +45,67 @@ def _number(value):
 
 
 def _latest_trading_date():
-    body = _get_json(f"{BASE_URL}/v1/status")
-    candidates = [body.get("trading_date")]
-    for key in ("data", "status", "meta"):
-        value = body.get(key)
-        if isinstance(value, dict):
-            candidates.append(value.get("trading_date"))
-    for candidate in candidates:
-        if candidate:
-            return str(candidate)[:10]
-    raise RuntimeError(f"TejHQ status did not include trading_date: {body}")
+    # Documented status envelope: {"trading_date": "YYYY-MM-DD", ...}
+    body = _get_json("/v1/status")
+    candidate = body.get("trading_date")
+    if not candidate:
+        raise RuntimeError(
+            "TejHQ /v1/status did not return trading_date; "
+            f"received keys: {sorted(body.keys())}"
+        )
+    try:
+        parsed = date.fromisoformat(str(candidate)[:10])
+    except ValueError as exc:
+        raise RuntimeError(f"Invalid TejHQ trading_date: {candidate!r}") from exc
+    if parsed > datetime.now(IST).date():
+        raise RuntimeError(f"TejHQ returned a future trading date: {parsed}")
+    return parsed.isoformat()
 
 
 def _snapshot(exchange, trading_date):
-    body = _get_json(
-        f"{BASE_URL}/v1/snapshot/{exchange.lower()}",
-        params={"date": trading_date},
-    )
+    body = _get_json(f"/v1/snapshot/{exchange.lower()}", {"date": trading_date})
     rows = body.get("data")
     if not isinstance(rows, list):
-        raise RuntimeError(f"Unexpected {exchange} snapshot format: missing data array")
+        raise RuntimeError(
+            f"Unexpected {exchange} snapshot envelope: expected data array; "
+            f"received keys: {sorted(body.keys())}"
+        )
+    meta = body.get("meta")
+    if isinstance(meta, dict):
+        meta_date = meta.get("date") or meta.get("trading_date")
+        if meta_date and str(meta_date)[:10] != trading_date:
+            raise RuntimeError(
+                f"{exchange} snapshot date mismatch: requested {trading_date}, "
+                f"received {meta_date}"
+            )
     return rows
 
 
 def _to_record(row, exchange, trading_date):
-    symbol = str(row.get("symbol") or "").strip().upper()
-    if not symbol:
+    if not isinstance(row, dict):
         return None
+    symbol = str(row.get("symbol") or "").strip().upper()
+    if not re.fullmatch(r"[A-Z0-9][A-Z0-9&-]{0,29}", symbol):
+        return None
+
     open_price = _number(row.get("open"))
     high_price = _number(row.get("high"))
     low_price = _number(row.get("low"))
     close_price = _number(row.get("close"))
-    if None in (open_price, high_price, low_price, close_price):
+    prices = (open_price, high_price, low_price, close_price)
+    if any(value is None or value <= 0 for value in prices):
         return None
-    if close_price <= 0 or high_price < low_price:
+    if high_price < max(open_price, close_price, low_price):
         return None
-    volume = _number(row.get("volume")) or 0
-    observed_at = datetime.fromisoformat(
-        f"{trading_date}T15:30:00+05:30"
+    if low_price > min(open_price, close_price, high_price):
+        return None
+
+    volume_value = _number(row.get("volume"))
+    if volume_value is None or volume_value < 0:
+        return None
+
+    observed_at = datetime.combine(
+        date.fromisoformat(trading_date), time(15, 30), tzinfo=IST
     ).isoformat()
     return {
         "symbol": symbol,
@@ -84,9 +116,9 @@ def _to_record(row, exchange, trading_date):
         "high_price": high_price,
         "low_price": low_price,
         "close_price": close_price,
-        "volume": max(0, int(volume)),
-        "source": "TejHQ (NSE/BSE exchange bhavcopy)",
-        "data_status": "available",
+        "volume": int(volume_value),
+        "source": "TejHQ keyless EOD snapshot",
+        "data_status": "eod",
     }
 
 
@@ -98,32 +130,37 @@ def collect():
     for exchange in ("NSE", "BSE"):
         rows = _snapshot(exchange, trading_date)
         records = [
-            record for row in rows
+            record
+            for row in rows
             if (record := _to_record(row, exchange, trading_date)) is not None
         ]
+        symbols = [record["symbol"] for record in records]
+        if len(symbols) != len(set(symbols)):
+            raise RuntimeError(f"{exchange} snapshot contains duplicate symbols")
+        if not records:
+            raise RuntimeError(
+                f"No valid {exchange} rows for {trading_date}; refusing partial run"
+            )
         exchange_counts[exchange] = {
             "source_rows": len(rows),
             "valid_rows": len(records),
+            "rejected_rows": len(rows) - len(records),
         }
         all_records.extend(records)
 
-    if not all_records:
-        raise RuntimeError(
-            f"No valid EOD rows received for {trading_date}. "
-            "Provider may not have published the latest bhavcopy yet."
-        )
-
     saved = 0
     for start in range(0, len(all_records), 400):
-        ok, message = save_market_observations(all_records[start:start + 400])
+        batch = all_records[start : start + 400]
+        ok, message = save_market_observations(batch)
         print(message)
         if not ok:
             raise RuntimeError(f"Supabase upsert failed: {message}")
-        saved += len(all_records[start:start + 400])
+        saved += len(batch)
 
+    retrieved_at = datetime.now(IST).isoformat()
     log_record = {
         "module_name": "free_eod_market_data",
-        "completed_at": datetime.now(IST).isoformat(),
+        "completed_at": retrieved_at,
         "status": "success",
         "records_processed": saved,
         "error_message": None,
@@ -137,12 +174,13 @@ def collect():
         "status": "SUCCESS",
         "provider": "TejHQ keyless API",
         "trading_date": trading_date,
-        "retrieved_at": datetime.now(IST).isoformat(),
+        "retrieved_at": retrieved_at,
         "exchange_counts": exchange_counts,
         "records_upserted": saved,
         "data_type": "end_of_day_not_live",
-        "broker_access": "NONE",
-        "paid_data_subscription": "NONE",
+        "account_required": False,
+        "api_key_required": False,
+        "paid_subscription_required": False,
     }
     print(json.dumps(result, indent=2))
     return result
