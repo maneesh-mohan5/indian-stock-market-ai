@@ -87,6 +87,16 @@ def _to_record(row, exchange, trading_date):
     symbol = str(row.get("symbol") or "").strip().upper()
     if not re.fullmatch(r"[A-Z0-9][A-Z0-9&-]{0,29}", symbol):
         return None
+    # Keep ordinary listed equity only; exclude BSE mutual-fund units and
+    # non-equity series. TejHQ snapshots cover more instruments than our universe.
+    isin = str(row.get("isin") or "").strip().upper()
+    series = str(row.get("series") or "").strip().upper()
+    if not isin.startswith("INE"):
+        return None
+    if exchange == "NSE" and series != "EQ":
+        return None
+    if exchange == "BSE" and series not in {"A", "B", "T"}:
+        return None
 
     open_price = _number(row.get("open"))
     high_price = _number(row.get("high"))
