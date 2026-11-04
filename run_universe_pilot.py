@@ -38,9 +38,9 @@ def _ticker_for(row):
     exchange = row["exchange"]
     if exchange == "NSE":
         return f'{row["symbol"]}.NS'
-    # Yahoo Finance generally identifies BSE listings by numeric scrip code.
-    code = (row.get("security_code") or "").strip()
-    return f"{code}.BO" if code else None
+    # Yahoo Finance BSE tickers use the BSE Security Id (symbol), not the numeric scrip code.
+    symbol = (row.get("symbol") or "").strip()
+    return f"{symbol}.BO" if symbol else None
 
 
 def _extract_ticker_frame(downloaded, ticker):
