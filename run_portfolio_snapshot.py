@@ -114,6 +114,41 @@ def build_snapshot():
 
     total_return = current_value - invested_value
     captured_at = datetime.now(IST).isoformat()
+
+    holding_snapshot_records = []
+    for row in holding_results:
+        holding_snapshot_records.append({
+            "captured_at": captured_at,
+            "symbol": row["symbol"],
+            "exchange": row["exchange"],
+            "quantity": row["quantity"],
+            "average_buy_price": row["average_buy_price"],
+            "market_price": row["price"],
+            "invested_value": row["invested_value"],
+            "market_value": row["current_value"],
+            "unrealised_pnl": row["unrealised_pnl"],
+            "return_percent": row["return_percent"],
+            "price_as_of": row["price_as_of"],
+            "price_source": row["price_source"],
+        })
+        if row["price_source"] != "stored portfolio price snapshot (not independently refreshed)":
+            (
+                client.table("portfolio_holdings")
+                .update({
+                    "current_price_snapshot": row["price"],
+                    "snapshot_at": row["price_as_of"],
+                })
+                .eq("symbol", row["symbol"])
+                .eq("exchange", row["exchange"])
+                .execute()
+            )
+
+    holding_ok, holding_message = save_records(
+        "portfolio_holding_snapshots", holding_snapshot_records
+    )
+    if not holding_ok:
+        raise RuntimeError(holding_message)
+
     snapshot = {
         "captured_at": captured_at,
         "holdings_count": len(holdings),
