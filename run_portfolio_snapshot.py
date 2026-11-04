@@ -3,7 +3,8 @@
 No broker connection or order execution. Each holding uses the freshest stored
 price available, and the source timestamp is retained in the output log.
 """
-import json\nfrom datetime import datetime
+import json
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from supabase_client import get_supabase_client
@@ -130,6 +131,15 @@ def build_snapshot():
     ok, message = save_records("portfolio_snapshots", [snapshot])
     if not ok:
         raise RuntimeError(message)
+    log_ok, log_message = save_records("automation_runs", [{
+        "module_name": "portfolio_snapshot",
+        "completed_at": captured_at,
+        "status": "success",
+        "records_processed": len(holdings),
+        "error_message": None,
+    }])
+    if not log_ok:
+        raise RuntimeError(log_message)
 
     print("PORTFOLIO SNAPSHOT")
     print(snapshot)
