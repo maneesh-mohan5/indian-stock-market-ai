@@ -1,0 +1,26 @@
+name: Portfolio History Refresh
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 21:45 IST: refresh portfolio history after the EOD data publication window.
+    - cron: "15 16 * * 1-5"
+
+jobs:
+  portfolio-history:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Backfill and refresh portfolio EOD history
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: python run_portfolio_history.py
