@@ -19,9 +19,9 @@ def main():
             "published_at": article.get("published_at"),
             "related_symbols": [],
             "event_type": article.get("event_type", "market_news"),
+            "summary": article.get("summary"),
         })
-    records = [record for record in records if record["headline"] and record["source_url"]]
-
+    records = [r for r in records if r["headline"] and r["source_url"]]
     ok, message = save_news_events(records)
     print("News ingestion:", message)
     if not ok:
