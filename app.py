@@ -10,6 +10,7 @@ from master_brain import run_master_brain
 from research_engine import screen_stocks
 from market_data import get_market_data
 from backtest_engine import run_sma_backtest
+from portfolio_manager import fetch_portfolio_holdings, calculate_portfolio_summary
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -199,12 +200,44 @@ elif selected == "Forecasting":
 elif selected == "My Portfolio":
 
     st.header("Portfolio Manager")
+    st.caption("Manual holdings stored in Supabase. No broker connection or order execution.")
 
-    st.info(
-        "Portfolio tracking interface is planned. "
-        "Holdings will be connected to Supabase after "
-        "secure dashboard access is configured."
-    )
+    try:
+        holdings = fetch_portfolio_holdings()
+    except Exception as error:
+        holdings = []
+        st.error(f"Could not load portfolio: {error}")
+
+    if holdings:
+        summary = calculate_portfolio_summary(holdings)
+        cols = st.columns(3)
+        cols[0].metric("Invested", format_price(summary["total_investment"]))
+        cols[1].metric("Current value", format_price(summary["total_value"]))
+        cols[2].metric(
+            "Unrealised P&L",
+            format_price(summary["total_profit_loss"]),
+            f'{summary["profit_loss_percent"]:+.2f}%'
+        )
+        display = pd.DataFrame([{
+            "Company": h.get("company_name") or h["symbol"],
+            "Symbol": h["symbol"],
+            "Qty": h["quantity"],
+            "Avg. buy": h["average_price"],
+            "Reference price": h["current_price"],
+            "Invested": h["investment"],
+            "Current value": h["current_value"],
+            "P&L": h["profit_loss"],
+            "P&L %": h["profit_loss_percent"],
+            "Price snapshot": h.get("snapshot_at"),
+        } for h in holdings])
+        st.dataframe(display, use_container_width=True, hide_index=True)
+        st.warning(
+            "Reference prices came from the initial portfolio screenshot. "
+            "They are not live prices; they will be replaced only when a verified "
+            "market-data update is available."
+        )
+    else:
+        st.info("No portfolio holdings or reference prices are available yet.")
 
 
 elif selected == "Backtesting":
