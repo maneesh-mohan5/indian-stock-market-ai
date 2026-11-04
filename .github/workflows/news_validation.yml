@@ -1,0 +1,35 @@
+name: News Ingestion Validation
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "run_news.py"
+      - "news_engine.py"
+      - "storage.py"
+      - ".github/workflows/news_validation.yml"
+
+jobs:
+  validate-news-ingestion:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Check Python syntax
+        run: python -m compileall -q .
+
+      - name: Ingest multi-source market news
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: python run_news.py
