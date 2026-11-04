@@ -35,7 +35,7 @@ def _news_records(articles):
             "source_url": source_url,
             "published_at": article.get("published_at"),
             "related_symbols": [],
-            "event_type": "market_news"
+            "event_type": article.get("event_type", "market_news")
         })
 
     return [record for record in records if record["headline"]]
