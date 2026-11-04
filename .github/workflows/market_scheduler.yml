@@ -56,7 +56,7 @@ jobs:
         run: python run_news.py
 
       - name: Capture evening portfolio valuation
-        if: github.event.schedule == '0 14 * * 1-5'
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 14 * * 1-5'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
