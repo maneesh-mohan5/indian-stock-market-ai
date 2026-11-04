@@ -22,6 +22,8 @@ def _load_sample(client, exchange, limit):
         .order("symbol")
         .limit(limit)
     )
+    if exchange == "BSE":
+        query = query.eq("listing_segment", "A")
     result = query.execute()
     return result.data or []
 
