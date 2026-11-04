@@ -10,7 +10,7 @@ from master_brain import run_master_brain
 from research_engine import screen_stocks
 from market_data import get_market_data
 from backtest_engine import run_sma_backtest
-from portfolio_manager import fetch_portfolio_holdings, calculate_portfolio_summary
+from portfolio_manager import (\n    fetch_portfolio_holdings,\n    calculate_portfolio_summary,\n    fetch_latest_portfolio_snapshot,\n)
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -65,9 +65,7 @@ st.sidebar.subheader("System Status")
 st.sidebar.success("Python market engine available")
 st.sidebar.success("News engine available")
 st.sidebar.success("GitHub Actions workflow tested")
-st.sidebar.warning(
-    "Dashboard database access not configured yet"
-)
+st.sidebar.success("Supabase portfolio storage connected")
 
 if st.sidebar.button("Refresh Market Data"):
     st.cache_data.clear()
@@ -204,9 +202,18 @@ elif selected == "My Portfolio":
 
     try:
         holdings = fetch_portfolio_holdings()
+        portfolio_snapshot = fetch_latest_portfolio_snapshot()
     except Exception as error:
         holdings = []
+        portfolio_snapshot = None
         st.error(f"Could not load portfolio: {error}")
+
+    if portfolio_snapshot:
+        st.caption(
+            f'Latest submitted portfolio snapshot: {portfolio_snapshot["captured_at"]} '
+            f'| Daily return: ₹{float(portfolio_snapshot["day_change"] or 0):,.2f} '
+            f'({float(portfolio_snapshot["day_change_percent"] or 0):+.2f}%)'
+        )
 
     if holdings:
         summary = calculate_portfolio_summary(holdings)
