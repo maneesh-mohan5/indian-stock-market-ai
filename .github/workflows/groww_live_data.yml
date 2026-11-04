@@ -5,7 +5,7 @@ on:
   schedule:
     # GitHub scheduled workflows are best-effort, not a guaranteed live stream.
     # Poll a small watchlist every five minutes during NSE/BSE market hours (IST).
-    - cron: "*/5 4-9 * * 1-5"
+    - cron: "*/5 3-10 * * 1-5"
 
 jobs:
   groww-live-data:
