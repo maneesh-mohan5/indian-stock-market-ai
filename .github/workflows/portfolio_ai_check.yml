@@ -25,6 +25,23 @@ jobs:
         run: pip install -r requirements.txt
       - name: Check Python syntax
         run: python -m compileall -q .
+      - name: Run full-universe screener integration check
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          python - <<'PY'
+          from stock_screener import run_universe_screener
+          report = run_universe_screener()
+          print("Universe:", report["universe_count"])
+          print("Symbols with stored history:", report["history_symbols"])
+          print("History coverage (%):", report["history_coverage_percent"])
+          print("Scored:", report["eligible_count"])
+          print("Skipped:", report["skipped_count"])
+          print("Generated:", report["generated_at"])
+          assert report["universe_count"] > 0, "No active instruments found"
+          assert report["scanned_count"] == report["universe_count"], "Universe scan incomplete"
+          PY
       - name: Run live portfolio integration check
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
