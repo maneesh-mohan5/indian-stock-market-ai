@@ -1,4 +1,4 @@
-"""Pilot collector for a small NSE/BSE sample before scaling the universe feed."""
+"""Two-year historical-data pilot for a small NSE/BSE sample."""
 import math
 import sys
 from datetime import datetime
@@ -80,7 +80,7 @@ def collect_sample(limit_per_exchange=10):
 
     downloaded = yf.download(
         tickers=tickers,
-        period="5d",
+        period="2y",
         interval="1d",
         auto_adjust=True,
         group_by="ticker",
@@ -125,10 +125,13 @@ def collect_sample(limit_per_exchange=10):
         successes.append(f"{row['exchange']}:{row['symbol']}")
 
     if records:
-        ok, message = save_market_observations(records)
-        if not ok:
-            raise RuntimeError(f"Supabase write failed: {message}")
-        print(message)
+        # Keep each Supabase upsert request small and retry-safe.
+        for start in range(0, len(records), 400):
+            batch = records[start:start + 400]
+            ok, message = save_market_observations(batch)
+            if not ok:
+                raise RuntimeError(f"Supabase write failed at record {start}: {message}")
+            print(message)
 
     print(f"Successful symbols: {len(successes)}/{len(ticker_map)}")
     print(f"Failed symbols: {len(failures)}")
