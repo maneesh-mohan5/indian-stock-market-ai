@@ -1,7 +1,17 @@
 
 import streamlit as st
+import pandas as pd
 from datetime import datetime
 from zoneinfo import ZoneInfo
+
+from market_engine import build_market_snapshot
+from news_engine import fetch_market_news
+from master_brain import run_master_brain
+from research_engine import screen_stocks
+from market_data import get_market_data
+from backtest_engine import run_sma_backtest
+
+IST = ZoneInfo("Asia/Kolkata")
 
 st.set_page_config(
     page_title="Indian Stock Market AI",
@@ -9,17 +19,33 @@ st.set_page_config(
     layout="wide"
 )
 
+
+@st.cache_data(ttl=300)
+def load_market():
+    return build_market_snapshot()
+
+
+@st.cache_data(ttl=300)
+def load_news():
+    return fetch_market_news(15)
+
+
+def format_price(value):
+    return f"₹{value:,.2f}"
+
+
 st.title("📈 Indian Stock Market AI")
-st.caption("Market Intelligence • Stock Research • Portfolio Management")
-
-now = datetime.now(ZoneInfo("Asia/Kolkata"))
-
-st.info(
-    f"Dashboard initialized | "
-    f"India time: {now.strftime('%d %b %Y, %I:%M %p')}"
+st.caption(
+    "Market Intelligence | AI Research | Portfolio Management"
 )
 
-# Main navigation
+now = datetime.now(IST)
+
+st.info(
+    f"India Time: {now.strftime('%d %b %Y, %I:%M:%S %p')} | "
+    "Market data refresh interval: 5 minutes"
+)
+
 pages = [
     "Market Overview",
     "Market Watcher",
@@ -34,49 +60,232 @@ pages = [
 selected = st.sidebar.radio("Navigation", pages)
 
 st.sidebar.divider()
-st.sidebar.caption("System status")
-st.sidebar.write("🟡 Database connection: Pending")
-st.sidebar.write("🟡 Automations: Not activated")
+st.sidebar.subheader("System Status")
+st.sidebar.success("Python market engine available")
+st.sidebar.success("News engine available")
+st.sidebar.success("GitHub Actions workflow tested")
+st.sidebar.warning(
+    "Dashboard database access not configured yet"
+)
+
+if st.sidebar.button("Refresh Market Data"):
+    st.cache_data.clear()
+    st.rerun()
+
 
 if selected == "Market Overview":
-    st.header("Market Overview")
-    col1, col2, col3 = st.columns(3)
-    col1.metric("NIFTY 50", "Awaiting data")
-    col2.metric("BANK NIFTY", "Awaiting data")
-    col3.metric("INDIA VIX", "Awaiting data")
+
+    st.header("Indian Market Overview")
+
+    with st.spinner("Collecting market data..."):
+        snapshot = load_market()
+
+    market = snapshot.get("market", {})
+
+    cols = st.columns(3)
+
+    for col, name in zip(
+        cols,
+        ["NIFTY 50", "BANK NIFTY", "INDIA VIX"]
+    ):
+        record = market.get(name, {})
+
+        if record.get("status") == "AVAILABLE":
+            col.metric(
+                name,
+                format_price(record["price"]),
+                f'{record["change_percent"]:+.2f}%'
+            )
+        else:
+            col.metric(name, "Unavailable")
+
+    st.caption(
+        "Source: Yahoo Finance | "
+        f'Retrieved: {snapshot.get("generated_at", "Unknown")}'
+    )
 
     st.subheader("Today's Market Brief")
-    st.write("Market intelligence will appear here.")
+
+    with st.spinner("Loading market news..."):
+        news = load_news()
+
+    if news:
+        for article in news[:7]:
+            st.markdown(
+                f'**[{article["title"]}]({article["url"]})**'
+            )
+            st.caption(
+                f'Source: {article["source"]} | '
+                f'Published: {article["published_at"] or "Unknown"}'
+            )
+    else:
+        st.warning("No news articles retrieved.")
+
+    st.subheader("Data Quality")
+
+    for name, record in market.items():
+        if record.get("status") == "AVAILABLE":
+            st.success(f"{name}: Data retrieved")
+        else:
+            st.warning(f"{name}: Data unavailable")
+
 
 elif selected == "Market Watcher":
+
     st.header("Market Watcher")
-    st.write("Pre-market, hourly updates and closing reports.")
+
+    snapshot = load_market()
+
+    st.subheader("Market Index Data")
+
+    market = snapshot.get("market", {})
+
+    for name, record in market.items():
+        with st.expander(name):
+            if record.get("status") == "AVAILABLE":
+                st.write("Price:", format_price(record["price"]))
+                st.write("Change:", record["change"])
+                st.write(
+                    "Change %:",
+                    f'{record["change_percent"]:+.2f}%'
+                )
+                st.write("Source:", record["source"])
+                st.write("Retrieved:", record["retrieved_at"])
+            else:
+                st.warning(record.get("message", "Data unavailable"))
+
+    st.subheader("Latest Market News")
+
+    for article in load_news():
+        st.markdown(f'[{article["title"]}]({article["url"]})')
+
 
 elif selected == "Stock Discovery":
+
     st.header("AI Stock Discovery")
-    st.write("Fundamental and technical stock screening.")
+
+    symbols_input = st.text_area(
+        "Enter NSE symbols separated by commas",
+        "RELIANCE.NS, TCS.NS, INFY.NS, HDFCBANK.NS, ICICIBANK.NS"
+    )
+
+    if st.button("Analyse Stocks"):
+        symbols = [
+            symbol.strip().upper()
+            for symbol in symbols_input.split(",")
+            if symbol.strip()
+        ]
+
+        with st.spinner("Analysing stocks..."):
+            results = screen_stocks(symbols)
+
+        st.dataframe(
+            pd.DataFrame(results),
+            use_container_width=True
+        )
+
 
 elif selected == "Forecasting":
+
     st.header("Stock Forecasting")
-    st.write("Forecast scenarios and risk assessments.")
+
+    st.info(
+        "Forecasting models are not activated yet. "
+        "We will add validated forecasting models after "
+        "historical data and backtesting checks."
+    )
+
 
 elif selected == "My Portfolio":
+
     st.header("Portfolio Manager")
-    st.write("Your holdings, allocation, P&L and investment decisions.")
+
+    st.info(
+        "Portfolio tracking interface is planned. "
+        "Holdings will be connected to Supabase after "
+        "secure dashboard access is configured."
+    )
+
 
 elif selected == "Backtesting":
+
     st.header("Strategy Lab")
-    st.write("Historical strategy testing and performance.")
+
+    symbol = st.text_input(
+        "NSE Symbol",
+        "RELIANCE.NS"
+    )
+
+    capital = st.number_input(
+        "Initial Capital (₹)",
+        min_value=1000,
+        value=100000,
+        step=5000
+    )
+
+    if st.button("Run Backtest"):
+        with st.spinner("Running historical simulation..."):
+            result = get_market_data(
+                symbol,
+                period="2y",
+                interval="1d"
+            )
+
+            if result["success"]:
+                report = run_sma_backtest(
+                    result["data"],
+                    initial_capital=capital
+                )
+
+                st.json(report)
+            else:
+                st.error(result["message"])
+
 
 elif selected == "Master Brain":
+
     st.header("Master Brain")
-    st.write("Consolidated research and investment recommendations.")
+
+    if st.button("Run Complete Analysis"):
+        with st.spinner("Master Brain is processing..."):
+            report = run_master_brain()
+
+        st.subheader("System Result")
+        st.write("Status:", report["status"])
+
+        st.subheader("Market Intelligence")
+        st.json(report["market_data"])
+
+        st.subheader("Data Quality")
+        st.json(report["data_quality"])
+
+        st.subheader("News Intelligence")
+        for article in report["news"]:
+            st.markdown(
+                f'[{article["title"]}]({article["url"]})'
+            )
+
+        st.subheader("Recommendations")
+        st.write(report["recommendations"])
+
 
 elif selected == "Automation Logs":
+
     st.header("Automation Monitor")
-    st.write("Scheduled job execution and system health.")
+
+    st.write("Scheduled workflow: Indian Market AI Scheduler")
+    st.write("Execution platform: GitHub Actions")
+    st.write("Database: Supabase")
+
+    st.info(
+        "Historical automation log display will be enabled "
+        "after dashboard database permissions are configured."
+    )
+
 
 st.divider()
+
 st.caption(
-    "Development version — no live market data or trading functionality yet."
+    "Indian Stock Market AI | Research and analysis only. "
+    "No automatic trading. Market data may be delayed."
 )
