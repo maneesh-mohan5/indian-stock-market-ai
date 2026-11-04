@@ -48,6 +48,21 @@ def _load_all_histories(client, exchanges):
         histories[key] = frame.dropna(subset=["close_price"])
     return histories
 
+
+def _load_observations(client, symbol, exchange, limit=260):
+    """Small per-symbol loader retained for portfolio-only checks."""
+    rows = (client.table("market_observations")
+            .select("observed_at,open_price,high_price,low_price,close_price,volume,source")
+            .eq("symbol", symbol).eq("exchange", exchange).eq("timeframe", "1d")
+            .order("observed_at", desc=True).limit(limit).execute().data or [])
+    frame = pd.DataFrame(rows)
+    if frame.empty:
+        return frame
+    frame = frame.drop_duplicates("observed_at").sort_values("observed_at")
+    for col in ["open_price", "high_price", "low_price", "close_price", "volume"]:
+        frame[col] = pd.to_numeric(frame[col], errors="coerce")
+    return frame.dropna(subset=["close_price"])
+
 def analyse_history(symbol, exchange, history, instrument=None):
     if history is None or len(history) < MIN_BARS:
         return None
