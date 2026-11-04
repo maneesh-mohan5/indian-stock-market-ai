@@ -5,15 +5,15 @@ on:
   schedule:
     # 08:30 IST: pre-market context and news.
     - cron: "0 3 * * 1-5"
-    # 22:15 IST: collect the latest published NSE/BSE end-of-day bhavcopy.
-    - cron: "45 16 * * 1-5"
-    # 23:30 IST: retry in case the provider's daily files were published late.
-    - cron: "30 18 * * 1-5"
+    # 18:30 IST: TejHQ's usual EOD publication time.
+    - cron: "0 13 * * 1-5"
+    # 21:30 IST: provider retry window if the daily files were delayed.
+    - cron: "0 16 * * 1-5"
 
 jobs:
   market-update:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -34,7 +34,7 @@ jobs:
         run: python run_market.py
 
       - name: Collect free NSE/BSE end-of-day data
-        if: github.event_name == 'workflow_dispatch' || github.event.schedule != '0 3 * * 1-5'
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 13 * * 1-5' || github.event.schedule == '0 16 * * 1-5'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
