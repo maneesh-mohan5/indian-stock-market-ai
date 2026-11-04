@@ -78,4 +78,3 @@ def build_portfolio_decisions(screener_report=None):
         "stock_signals": [s for s in screens.values() if s],
         "disclaimer": "EOD technical decision support only. Validate fundamentals, company news, liquidity, taxes and current prices before trading. No orders are placed."
     }
-}
