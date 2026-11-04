@@ -77,13 +77,12 @@ def build_snapshot():
 
         stored_price = holding.get("current_price_snapshot")
         stored_time = holding.get("snapshot_at")
-        if stored_price is not None and stored_time:
-            stored_dt = datetime.fromisoformat(stored_time.replace("Z", "+00:00"))
-            market_dt = datetime.fromisoformat(price_time.replace("Z", "+00:00")) if price_time else None
-            if market_dt is None or stored_dt > market_dt:
-                market_price = float(stored_price)
-                price_time = stored_time
-                price_source = "stored portfolio price snapshot (not independently refreshed)"
+        # Use the stored manual snapshot only when no market-data bar exists.
+        # A newer timestamp alone does not make an unverified price more reliable.
+        if market_price is None and stored_price is not None and stored_time:
+            market_price = float(stored_price)
+            price_time = stored_time
+            price_source = "stored portfolio price snapshot (not independently refreshed)"
 
         if market_price is None or market_price <= 0:
             raise RuntimeError(f"No usable price for {exchange}:{symbol}; snapshot not saved.")
