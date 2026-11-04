@@ -5,7 +5,6 @@ from zoneinfo import ZoneInfo
 from master_brain import run_master_brain
 from storage import save_records
 
-
 IST = ZoneInfo("Asia/Kolkata")
 
 
@@ -16,11 +15,16 @@ def main():
 
     print(json.dumps(report, indent=2, default=str))
 
+    records_processed = (
+        len(report.get("market_data", {}))
+        + len(report.get("news", []))
+    )
+
     record = {
-        "module": "market_watcher",
-        "status": report["status"],
-        "executed_at": datetime.now(IST).isoformat(),
-        "result": json.dumps(report, default=str)
+        "module_name": "market_watcher",
+        "completed_at": datetime.now(IST).isoformat(),
+        "status": "success",
+        "records_processed": records_processed
     }
 
     success, message = save_records(
@@ -33,7 +37,7 @@ def main():
     if not success:
         raise RuntimeError(message)
 
-    print("Market intelligence run completed.")
+    print("Market intelligence run completed successfully.")
 
 
 if __name__ == "__main__":
