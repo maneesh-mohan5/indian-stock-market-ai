@@ -7,6 +7,7 @@ on:
       - "app.py"
       - "decision_engine.py"
       - "stock_screener.py"
+      - "run_universe_backfill.py"
       - "portfolio_manager.py"
       - "risk_engine.py"
       - "supabase_client.py"
