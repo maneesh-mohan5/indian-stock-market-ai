@@ -1,0 +1,30 @@
+name: Rolling NSE BSE History Backfill
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - run_universe_backfill.py
+      - .github/workflows/universe_history_backfill.yml
+  schedule:
+    - cron: "20 2 * * 1-5"
+    - cron: "20 6 * * 1-5"
+    - cron: "20 10 * * 1-5"
+    - cron: "20 14 * * 1-5"
+jobs:
+  historical-backfill:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: pip install -r requirements.txt
+      - name: Run one rolling history batch
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          BACKFILL_SLOT: ${{ github.event.schedule == '20 2 * * 1-5' && '0' || github.event.schedule == '20 6 * * 1-5' && '1' || github.event.schedule == '20 10 * * 1-5' && '2' || github.event.schedule == '20 14 * * 1-5' && '3' || '0' }}
+        run: python run_universe_backfill.py
